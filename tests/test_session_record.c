@@ -579,6 +579,110 @@ START_TEST(test_session_receiver_chain_count)
 }
 END_TEST
 
+START_TEST(test_session_receiver_chain_iteration)
+{
+    int result = 0;
+    int i = 0;
+    hkdf_context *kdf = 0;
+    session_state *state = 0;
+    session_state *state_deserialized = 0;
+    signal_buffer *buffer = 0;
+    ratchet_chain_key *chain_key[3];
+    ec_public_key *ratchet_key[3];
+    ratchet_message_keys message_keys[2];
+
+    result = hkdf_create(&kdf, 3, global_context);
+    ck_assert_int_eq(result, 0);
+
+    uint8_t keySeed[32];
+    memset(keySeed, 0x42, sizeof(keySeed));
+
+    result = session_state_create(&state, global_context);
+    ck_assert_int_eq(result, 0);
+
+    /* An empty state has no receiver chains */
+    ck_assert_ptr_eq(session_state_get_receiver_chains_head(state), 0);
+
+    for(i = 0; i < 3; i++) {
+        keySeed[0] = (uint8_t)i;
+        result = ratchet_chain_key_create(&chain_key[i], kdf, keySeed, sizeof(keySeed), (uint32_t)i, global_context);
+        ck_assert_int_eq(result, 0);
+
+        ratchet_key[i] = create_test_ec_public_key(global_context);
+        ck_assert_ptr_ne(ratchet_key[i], 0);
+
+        result = session_state_add_receiver_chain(state, ratchet_key[i], chain_key[i]);
+        ck_assert_int_eq(result, 0);
+    }
+
+    /* Two skipped message keys in the second chain, with the counters 1 and 2 */
+    for(i = 0; i < 2; i++) {
+        result = ratchet_chain_key_get_message_keys(i == 0 ? chain_key[1] : chain_key[2], &message_keys[i], ratchet_kdf_infos_for_session_version(3));
+        ck_assert_int_eq(result, 0);
+        result = session_state_set_message_keys(state, ratchet_key[1], &message_keys[i]);
+        ck_assert_int_eq(result, 0);
+    }
+
+    /* Serialized and deserialized states are iterated in the same way */
+    result = session_state_serialize(&buffer, state);
+    ck_assert_int_eq(result, 0);
+    result = session_state_deserialize(&state_deserialized, signal_buffer_data(buffer), signal_buffer_len(buffer), global_context);
+    ck_assert_int_eq(result, 0);
+
+    session_state *states[2] = { state, state_deserialized };
+    int j;
+    for(j = 0; j < 2; j++) {
+        session_state_receiver_chain *node = session_state_get_receiver_chains_head(states[j]);
+
+        for(i = 0; i < 3; i++) {
+            signal_buffer *expected_key = 0;
+            signal_buffer *actual_key = 0;
+
+            ck_assert_ptr_ne(node, 0);
+            ck_assert_int_eq(ec_public_key_compare(session_state_receiver_chain_get_sender_ratchet_key(node), ratchet_key[i]), 0);
+
+            ratchet_chain_key *node_chain_key = session_state_receiver_chain_get_chain_key(node);
+            ck_assert_int_eq(ratchet_chain_key_get_index(node_chain_key), (uint32_t)i);
+            result = ratchet_chain_key_get_key(chain_key[i], &expected_key);
+            ck_assert_int_eq(result, 0);
+            result = ratchet_chain_key_get_key(node_chain_key, &actual_key);
+            ck_assert_int_eq(result, 0);
+            ck_assert_int_eq(signal_buffer_compare(expected_key, actual_key), 0);
+            signal_buffer_free(expected_key);
+            signal_buffer_free(actual_key);
+
+            session_state_message_keys_node *keys_node = session_state_receiver_chain_get_message_keys_head(node);
+            if(i == 1) {
+                int k;
+                for(k = 0; k < 2; k++) {
+                    ck_assert_ptr_ne(keys_node, 0);
+                    const ratchet_message_keys *keys = session_state_message_keys_node_get_keys(keys_node);
+                    ck_assert_int_eq(keys->counter, message_keys[k].counter);
+                    ck_assert_int_eq(memcmp(keys->cipher_key, message_keys[k].cipher_key, sizeof(keys->cipher_key)), 0);
+                    ck_assert_int_eq(memcmp(keys->mac_key, message_keys[k].mac_key, sizeof(keys->mac_key)), 0);
+                    ck_assert_int_eq(memcmp(keys->iv, message_keys[k].iv, sizeof(keys->iv)), 0);
+                    keys_node = session_state_get_message_keys_next(keys_node);
+                }
+            }
+            ck_assert_ptr_eq(keys_node, 0);
+
+            node = session_state_get_receiver_chains_next(node);
+        }
+        ck_assert_ptr_eq(node, 0);
+    }
+
+    /* Cleanup */
+    for(i = 0; i < 3; i++) {
+        SIGNAL_UNREF(chain_key[i]);
+        SIGNAL_UNREF(ratchet_key[i]);
+    }
+    signal_buffer_free(buffer);
+    SIGNAL_UNREF(kdf);
+    SIGNAL_UNREF(state);
+    SIGNAL_UNREF(state_deserialized);
+}
+END_TEST
+
 Suite *session_record_suite(void)
 {
     Suite *suite = suite_create("session_record");
@@ -588,6 +692,7 @@ Suite *session_record_suite(void)
     tcase_add_test(tcase, test_serialize_single_session);
     tcase_add_test(tcase, test_serialize_multiple_sessions);
     tcase_add_test(tcase, test_session_receiver_chain_count);
+    tcase_add_test(tcase, test_session_receiver_chain_iteration);
     suite_add_tcase(suite, tcase);
 
     return suite;

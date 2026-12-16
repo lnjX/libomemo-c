@@ -26,13 +26,13 @@ typedef struct session_state_sender_chain
     ratchet_chain_key *chain_key;
 } session_state_sender_chain;
 
-typedef struct session_state_receiver_chain
+struct session_state_receiver_chain
 {
     ec_public_key *sender_ratchet_key;
     ratchet_chain_key *chain_key;
     message_keys_node *message_keys_head;
     struct session_state_receiver_chain *prev, *next;
-} session_state_receiver_chain;
+};
 
 typedef struct session_pending_key_exchange
 {
@@ -1591,6 +1591,48 @@ ratchet_chain_key *session_state_get_receiver_chain_key(session_state *state, ec
     }
 
     return result;
+}
+
+session_state_receiver_chain *session_state_get_receiver_chains_head(const session_state *state)
+{
+    assert(state);
+    return state->receiver_chain_head;
+}
+
+session_state_receiver_chain *session_state_get_receiver_chains_next(const session_state_receiver_chain *node)
+{
+    assert(node);
+    return node->next;
+}
+
+ec_public_key *session_state_receiver_chain_get_sender_ratchet_key(const session_state_receiver_chain *node)
+{
+    assert(node);
+    return node->sender_ratchet_key;
+}
+
+ratchet_chain_key *session_state_receiver_chain_get_chain_key(const session_state_receiver_chain *node)
+{
+    assert(node);
+    return node->chain_key;
+}
+
+session_state_message_keys_node *session_state_receiver_chain_get_message_keys_head(const session_state_receiver_chain *node)
+{
+    assert(node);
+    return node->message_keys_head;
+}
+
+session_state_message_keys_node *session_state_get_message_keys_next(const session_state_message_keys_node *node)
+{
+    assert(node);
+    return node->next;
+}
+
+const ratchet_message_keys *session_state_message_keys_node_get_keys(const session_state_message_keys_node *node)
+{
+    assert(node);
+    return &node->message_key;
 }
 
 void session_state_set_pending_key_exchange(session_state *state,

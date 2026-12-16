@@ -50,6 +50,22 @@ int session_state_add_receiver_chain(session_state *state, ec_public_key *sender
 int session_state_set_receiver_chain_key(session_state *state, ec_public_key *sender_ephemeral, ratchet_chain_key *chain_key);
 ratchet_chain_key *session_state_get_receiver_chain_key(session_state *state, ec_public_key *sender_ephemeral);
 
+/*
+ * Iterates over the receiver chains, the oldest first, e.g. to export a session.
+ * The returned objects are owned by the state and are valid until it is modified.
+ */
+session_state_receiver_chain *session_state_get_receiver_chains_head(const session_state *state);
+session_state_receiver_chain *session_state_get_receiver_chains_next(const session_state_receiver_chain *node);
+ec_public_key *session_state_receiver_chain_get_sender_ratchet_key(const session_state_receiver_chain *node);
+ratchet_chain_key *session_state_receiver_chain_get_chain_key(const session_state_receiver_chain *node);
+
+/*
+ * Iterates over the message keys of a receiver chain that have been skipped, the oldest first.
+ */
+session_state_message_keys_node *session_state_receiver_chain_get_message_keys_head(const session_state_receiver_chain *node);
+session_state_message_keys_node *session_state_get_message_keys_next(const session_state_message_keys_node *node);
+const ratchet_message_keys *session_state_message_keys_node_get_keys(const session_state_message_keys_node *node);
+
 void session_state_set_pending_key_exchange(session_state *state,
         uint32_t sequence,
         ec_key_pair *our_base_key, ec_key_pair *our_ratchet_key,

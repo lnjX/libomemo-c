@@ -106,6 +106,8 @@ typedef struct session_builder session_builder;
 typedef struct session_record session_record;
 typedef struct session_record_state_node session_record_state_node;
 typedef struct session_state session_state;
+typedef struct session_state_receiver_chain session_state_receiver_chain;
+typedef struct message_keys_node session_state_message_keys_node;
 typedef struct session_cipher session_cipher;
 
 /*
